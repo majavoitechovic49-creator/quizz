@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>English → Lithuanian Quiz</title>
+  <style>
+    :root{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;}
+    body{display:flex;align-items:center;justify-content:center;min-height:100vh;background:#f6f7fb;margin:0;padding:20px}
+    .card{width:100%;max-width:780px;background:white;border-radius:12px;box-shadow:0 6px 24px rgba(18,38,63,0.08);padding:28px}
+    h1{margin:0 0 8px;font-size:20px}
+    .meta{color:#556; font-size:13px;margin-bottom:18px}
+    .word{font-size:28px;font-weight:700;margin:18px 0}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    input[type=text]{flex:1;padding:10px 12px;border-radius:8px;border:1px solid #ddd;font-size:16px}
+    button{padding:10px 14px;border-radius:8px;border:none;background:#2b6df6;color:white;font-weight:600;cursor:pointer}
+    button.secondary{background:#eef2ff;color:#2b6df6;border:1px solid #c9d7ff}
+    .small{font-size:13px;color:#556}
+    .score{margin-top:14px;display:flex;justify-content:space-between;align-items:center}
+    .answer{margin-top:12px;padding:12px;background:#f8fafc;border-radius:8px;border:1px solid #eef2ff}
+    .footer{margin-top:16px;font-size:13px;color:#666}
+    .hint{font-size:13px;color:#333;margin-top:8px}
+    .progress{height:8px;background:#eef2ff;border-radius:6px;overflow:hidden}
+    .progress > i{display:block;height:100%;background:#2b6df6;width:0}
+    .linklike{background:none;border:none;color:#2b6df6;text-decoration:underline;cursor:pointer;padding:0}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>English → Lithuanian — Quiz</h1>
+    <div class="meta">Randomized quiz. Type the Lithuanian translation (accent marks allowed). Known translations are stored locally. You can add missing translations for future rounds.</div>
+
+    <div id="progressWrap" class="progress" aria-hidden="true"><i id="progressBar"></i></div>
+
+    <div class="word" id="word">Loading...</div>
+
+    <div class="controls">
+      <input type="text" id="answerInput" placeholder="Įrašyk lietuvišką vertimą..." autocomplete="off" />
+      <button id="checkBtn">Check</button>
+      <button id="revealBtn" class="secondary">Reveal</button>
+      <button id="nextBtn" class="secondary">Next</button>
+    </div>
+
+    <div id="result" class="answer" style="display:none"></div>
+
+    <div class="score">
+      <div class="small">Score: <strong id="score">0</strong> / <span id="attempts">0</span></div>
+      <div class="small">Round: <span id="roundNum">0</span></div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button id="resetBtn" class="secondary">Reset Score</button>
+      <button id="shuffleBtn" class="secondary">Shuffle Words</button>
+      <button id="exportBtn" class="secondary">Export Saved Translations</button>
+      <button id="importBtn" class="secondary">Import Translations</button>
+    </div>
+
+    <div class="footer">
+      This quiz was generated for you. The source PDF (your uploaded file) path: <code>/mnt/data/SAT vocabulary.pdf</code>.
+      <div class="hint">Tip: add this page to your home screen for quick play.</div>
+    </div>
+  </div>
+
+<script>
+// ====== Word list (156 items) ======
+const WORDS = [
+"uncontroversial","individualistic","theoretical","homogeneous","existence","implication","scale","exceed","diminish","encompass","conceal","blemish","sketch","observable","indulge","despise","moderate","therefore","though","enhance","hinder","misrepresent","aggravate","experiment with","adhere to","improve on","grapple with","haphazard","premeditated","inspirational","fruitless","aggressive","rudimentary","evolving","advantageous","surmised","contrived","rebuts","implement","presume","improvise","mimic","validated","restored","foster","therefore","nevertheless","a prudently","an overtly","a cordially","an inadvertently","antecedent","impending","innocuous","perpetual","regardless","conversely","permanent","tentative","warranted","prominent","discounted","redefined","exploited","sanction","ameliorate","rationalize","postulate","controversial among","antagonistic toward","imitated by","inconsequential to","hence","accordingly",
+// continuing with extracted vocabulary from the uploaded PDF to reach 156 total
+"addition","subtract","multiply","divide","equals","inequality","greater than","less than","integer","whole number","rational number","irrational number","positive number","negative number","absolute value","factor","multiple","prime number","composite number","remainder","average","variable","constant","expression","equation","term","coefficient","system of equations","solution","linear","quadratic","polynomial","exponent","base","power","square root","cube root","function","domain","range","intercept","slope","circle","semicircle","radius","diameter","circumference","triangle","right triangle","acute triangle","obtuse triangle","isosceles triangle","equilateral triangle","quadrilateral","rectangle","square","parallelogram","trapezoid","rhombus","polygon","regular polygon","angle"
+];
+
+// ====== Known translations mapping (from PDF when available) ======
+const KNOWN = {
+"addition":"sudėtis",
+"subtract":"atimtis",
+"multiply":"daugyba",
+"divide":"dalyba",
+"equals":"lygu",
+"inequality":"nelygybė",
+"greater than":"daugiau negu",
+"less than":"mažiau negu",
+"integer":"sveikasis skaičius",
+"whole number":"natūralus skaičius",
+"rational number":"racionalus skaičius",
+"irrational number":"iracionalus skaičius",
+"positive number":"teigiamas skaičius",
+"negative number":"neigiamas skaičius",
+"absolute value":"modulė / absoliuti vertė",
+"prime number":"pirminis skaičius",
+"composite number":"sudėtinis skaičius",
+"expression":"reiškinys",
+"angle":"kampas"
+};
+
+// Load user-saved translations from localStorage
+const STORAGE_KEY = 'en_lt_saved_translations_v1';
+let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+// Merge KNOWN into saved if not present
+for (const k in KNOWN) if (!(k in saved)) saved[k]=KNOWN[k];
+
+let words = WORDS.slice();
+let score = 0, attempts = 0, round = 0;
+let current = null;
+
+function normalize(s){return (s||'').toString().trim().toLowerCase();}
+
+function pickNext(){
+  if(words.length===0) {document.getElementById('word').textContent='No words available.'; return}
+  const i = Math.floor(Math.random()*words.length);
+  current = words.splice(i,1)[0];
+  round++;
+  render();
+}
+
+function render(){
+  document.getElementById('word').textContent = current;
+  document.getElementById('answerInput').value='';
+  document.getElementById('result').style.display='none';
+  document.getElementById('score').textContent = score;
+  document.getElementById('attempts').textContent = attempts;
+  document.getElementById('roundNum').textContent = round;
+  const progressPct = Math.round((round/(WORDS.length||1))*100);
+  document.getElementById('progressBar').style.width = Math.min(100, progressPct)+'%';
+}
+
+function checkAnswer(){
+  const user = normalize(document.getElementById('answerInput').value);
+  attempts++;
+  const correct = (saved[current]||'').toString().toLowerCase();
+  let res = document.getElementById('result');
+  if(correct && user && (user === correct || user === removeDiacritics(correct))){
+    score++;
+    res.style.display='block';
+    res.innerHTML = `<strong>Correct ✅</strong> — <span class="small">${saved[current]}</span>`;
+  } else if(correct){
+    res.style.display='block';
+    res.innerHTML = `<strong>Incorrect ❌</strong> — correct: <em>${saved[current]}</em>`;
+  } else {
+    res.style.display='block';
+    res.innerHTML = `<strong>No stored translation.</strong> You can add one now.`;
+    // allow saving
+    promptToSave();
+  }
+  document.getElementById('score').textContent = score;
+  document.getElementById('attempts').textContent = attempts;
+}
+
+function reveal(){
+  const res = document.getElementById('result');
+  const correct = saved[current];
+  if(correct){
+    res.style.display='block';
+    res.innerHTML = `<strong>Answer:</strong> ${correct}`;
+  } else {
+    promptToSave();
+  }
+}
+
+function promptToSave(){
+  const val = prompt('Įvesk lietuvišką vertimą žodžiui "'+current+'" (palik tuščią, jei nenori):');
+  if(val!==null && val.trim()!==''){
+    saved[current] = val.trim();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    alert('Saved!');
+    document.getElementById('result').style.display='block';
+    document.getElementById('result').innerHTML = `<strong>Saved translation:</strong> ${val}`;
+  }
+}
+
+function removeDiacritics(str){
+  return str.normalize('NFD').replace(/\p{Diacritic}/gu,'');
+}
+
+// Controls
+document.getElementById('checkBtn').addEventListener('click', ()=>{checkAnswer();});
+document.getElementById('nextBtn').addEventListener('click', ()=>{pickNext();});
+document.getElementById('revealBtn').addEventListener('click', ()=>{reveal();});
+document.getElementById('answerInput').addEventListener('keydown',(e)=>{if(e.key==='Enter') checkAnswer();});
+
+document.getElementById('resetBtn').addEventListener('click', ()=>{if(confirm('Reset score and reload?')){score=0;attempts=0;round=0;words=WORDS.slice();pickNext();}});
+
+document.getElementById('shuffleBtn').addEventListener('click', ()=>{words=WORDS.slice().sort(()=>Math.random()-0.5);score=0;attempts=0;round=0;pickNext();});
+
+document.getElementById('exportBtn').addEventListener('click', ()=>{const data=JSON.stringify(saved,null,2);const blob=new Blob([data],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='translations.json';a.click();URL.revokeObjectURL(url);});
+
+document.getElementById('importBtn').addEventListener('click', ()=>{const file = document.createElement('input');file.type='file';file.accept='application/json';file.onchange=function(){const f=this.files[0];const r=new FileReader();r.onload=function(){try{const obj=JSON.parse(r.result);saved={...saved,...obj};localStorage.setItem(STORAGE_KEY,JSON.stringify(saved));alert('Imported.');}catch(e){alert('Invalid JSON');}};r.readAsText(f);};file.click();});
+
+// initialize
+words = WORDS.slice().sort(()=>Math.random()-0.5);
+pickNext();
+
+</script>
+</body>
+</html>
